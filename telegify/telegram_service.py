@@ -308,7 +308,7 @@ class TelegramService:
             me = await pending.client.get_me()
             if me is None:
                 raise TelegramLoginError("Telegram не подтвердил вход. Попробуйте ещё раз.")
-            session_string = pending.client.export_session_string()
+            session_string = await pending.client.export_session_string()
             if not session_string:
                 raise TelegramLoginError("Telegram вернул пустую сессию. Попробуйте ещё раз.")
             self.db.replace_telegram_account(
