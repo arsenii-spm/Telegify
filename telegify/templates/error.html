@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ status_code }} — Telegify{% endblock %}
+{% block body_class %}error-page{% endblock %}
+{% block body %}
+<main class="error-shell">
+  <section class="error-card">
+    <p class="error-code">{{ status_code }}</p>
+    <h1>Что-то пошло не так</h1>
+    <p class="muted">{{ message }}</p>
+    <a class="btn btn--primary" href="/">
+      На главную
+      <svg class="icon"><use href="#i-arrow"></use></svg>
+    </a>
+  </section>
+</main>
+{% endblock %}

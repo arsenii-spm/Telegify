@@ -1,0 +1,503 @@
+{% extends "base.html" %}
+{% set track = snapshot.last_track %}
+{% set sync_on = bio.enabled %}
+{% block title %}Telegify — Spotify в описании Telegram{% endblock %}
+{% block body_class %}dashboard-page{% endblock %}
+{% block body %}
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Telegify — на главную">
+    <span class="brand-mark">
+      <svg class="icon"><use href="#i-music"></use></svg>
+    </span>
+    <span class="brand-copy">
+      <span class="brand-name">Telegify</span>
+      <span class="brand-tag">Spotify → Telegram</span>
+    </span>
+  </a>
+
+  <nav class="nav" aria-label="Разделы">
+    <a href="#now">Сейчас</a>
+    <a href="#connections">Подключения</a>
+    <a href="#style">Оформление</a>
+  </nav>
+
+  <div class="topbar-actions">
+    <span class="status-pill {% if snapshot.last_error %}is-error{% elif not spotify.connected or not telegram.connected %}is-idle{% elif sync_on %}is-on{% else %}is-off{% endif %}" id="top-status">
+      <span class="status-dot"></span>
+      <span id="top-status-text">{% if snapshot.last_error %}Ошибка{% elif not spotify.connected or not telegram.connected %}Не настроено{% elif sync_on %}Синхронизация{% else %}Пауза{% endif %}</span>
+    </span>
+    <form method="post" action="/logout">
+      {% include "_csrf.html" %}
+      <button class="icon-button" type="submit" title="Выйти" aria-label="Выйти">
+        <svg class="icon"><use href="#i-logout"></use></svg>
+      </button>
+    </form>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero" id="now">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="hero-main">
+      <div class="section-heading section-heading--inline">
+        <div>
+          <p class="kicker"><span class="live-dot {% if not track or not track.is_playing %}is-paused{% endif %}" id="live-dot"></span> Сейчас в Spotify</p>
+          <h2>Трек, который звучит прямо сейчас</h2>
+        </div>
+        <div class="hero-stamp">обновляется автоматически</div>
+      </div>
+
+      <div class="now-empty" id="now-empty" {% if track %}hidden{% endif %}>
+        <span class="empty-icon"><svg class="icon"><use href="#i-music"></use></svg></span>
+        <div>
+          <h3>Пока ничего не играет</h3>
+          <p class="muted">
+            {% if spotify.connected %}
+              Включите музыку в Spotify — и описание обновится при следующей проверке.
+            {% else %}
+              Подключите Spotify в блоке «Подключения», чтобы Telegify увидел воспроизведение.
+            {% endif %}
+          </p>
+        </div>
+        <a class="btn btn--ghost" href="#connections">К подключениям <svg class="icon"><use href="#i-arrow"></use></svg></a>
+      </div>
+
+      <div class="now-grid" id="now-content" {% if not track %}hidden{% endif %}>
+        <div class="cover-shell">
+          <img class="cover" id="now-cover" {% if track and track.image_url %}src="{{ track.image_url }}"{% endif %} alt="Обложка трека" {% if not track or not track.image_url %}hidden{% endif %}>
+          <div class="cover cover--fallback" id="now-cover-fallback" {% if track and track.image_url %}hidden{% endif %}>
+            <svg class="icon"><use href="#i-music"></use></svg>
+          </div>
+          <div class="equalizer {% if not track or not track.is_playing %}is-paused{% endif %}" id="now-equalizer" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="now-copy">
+          <p class="now-kind" id="now-kind">{% if track and track.is_episode %}подкаст{% else %}трек{% endif %}</p>
+          <h1 class="now-title" id="now-title">{{ track.title if track else "—" }}</h1>
+          <p class="now-artists" id="now-artists">{{ track.artists if track else "" }}</p>
+          <p class="now-album" id="now-album">{{ track.album if track else "" }}</p>
+
+          <div class="progress-block">
+            <progress class="progress" id="now-progress" max="{{ track.duration_ms if track and track.duration_ms else 1 }}" value="{{ track.progress_ms if track else 0 }}"></progress>
+            <div class="progress-time">
+              <span id="now-elapsed">{{ format_duration(track.progress_ms) if track else "0:00" }}</span>
+              <span id="now-duration">{{ format_duration(track.duration_ms) if track else "—" }}</span>
+            </div>
+          </div>
+
+          <div class="now-actions">
+            <form method="post" action="/sync" data-loading-form>
+              {% include "_csrf.html" %}
+              <button class="btn btn--primary" type="submit">
+                <svg class="icon"><use href="#i-power"></use></svg>
+                Обновить сейчас
+              </button>
+            </form>
+            <form method="post" action="/sync/toggle" data-loading-form>
+              {% include "_csrf.html" %}
+              <button class="btn btn--ghost" type="submit">
+                {% if sync_on %}Поставить на паузу{% else %}Включить синхронизацию{% endif %}
+              </button>
+            </form>
+            <a class="btn btn--quiet" id="now-link" href="{{ track.url if track and track.url else 'https://open.spotify.com' }}" target="_blank" rel="noopener noreferrer" {% if not track or not track.url %}hidden{% endif %}>
+              <svg class="icon"><use href="#i-external"></use></svg>
+              Spotify
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert alert--error sync-error" id="sync-error" {% if not snapshot.last_error %}hidden{% endif %} role="alert">
+        <svg class="icon"><use href="#i-alert"></use></svg>
+        <div>
+          <strong>Синхронизация спотыкается</strong>
+          <p id="sync-error-text">{{ snapshot.last_error or "" }}</p>
+        </div>
+        <a href="#connections" class="alert-link">Проверить</a>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <span class="stat-label">Последнее обновление</span>
+          <strong class="stat-value"><time id="last-success" data-relative {% if snapshot.last_success_at %}datetime="{{ snapshot.last_success_at }}"{% endif %}>{{ "—" if snapshot.last_success_at else "ещё не было" }}</time></strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Обновлений за сеанс</span>
+          <strong class="stat-value" id="updates-total">{{ snapshot.updates_total }}</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Интервал</span>
+          <strong class="stat-value">{{ form.sync_interval }} сек</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Статус</span>
+          <strong class="stat-value stat-value--small" id="action-label">{{ ACTION_LABELS.get(snapshot.last_action, snapshot.last_action) }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <aside class="profile-preview">
+      <div class="preview-topline">
+        <span>В профиле Telegram</span>
+        <span class="soundwave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      </div>
+      <div class="tg-phone">
+        <div class="tg-phone-head">
+          <span class="tg-avatar"><svg class="icon"><use href="#i-telegram"></use></svg></span>
+          <div>
+            <strong>Ваш профиль</strong>
+            <span>Telegram</span>
+          </div>
+        </div>
+        <div class="tg-about">
+          <span class="tg-about-label">О себе</span>
+          <p id="live-bio">{% if snapshot.last_bio is none %}Описание ещё не обновлялось{% elif snapshot.last_bio == "" %}Описание очищено{% else %}{{ snapshot.last_bio }}{% endif %}</p>
+        </div>
+        <div class="tg-charline">
+          <span id="live-bio-count">{{ (snapshot.last_bio or "") | tg_len }}</span>
+          <span>/ {{ form.bio_max_length }}</span>
+        </div>
+      </div>
+      <p class="preview-note">Текст обновляется только при смене трека — без лишних запросов к Telegram.</p>
+    </aside>
+  </section>
+
+  <section class="section" id="connections">
+    <div class="section-heading">
+      <div>
+        <p class="kicker">Интеграции</p>
+        <h2>Подключения</h2>
+      </div>
+      <p class="section-lead">Два аккаунта, один музыкальный статус. Секреты хранятся в SQLite в зашифрованном виде.</p>
+    </div>
+
+    <div class="connections-grid">
+      <article class="card service-card" id="spotify">
+        <div class="service-head">
+          <span class="service-icon service-icon--spotify"><svg class="icon"><use href="#i-spotify"></use></svg></span>
+          <div class="service-title">
+            <h3>Spotify</h3>
+            <span class="service-sub">источник воспроизведения</span>
+          </div>
+          <span class="badge {% if spotify.connected %}badge--ok{% else %}badge--muted{% endif %}">
+            <span class="badge-dot"></span>
+            {% if spotify.connected %}подключён{% else %}не подключён{% endif %}
+          </span>
+        </div>
+
+        {% if spotify.connected %}
+          <div class="account-row">
+            {% if spotify.image_url %}
+              <img class="account-avatar" src="{{ spotify.image_url }}" alt="">
+            {% else %}
+              <span class="account-avatar account-avatar--fallback"><svg class="icon"><use href="#i-spotify"></use></svg></span>
+            {% endif %}
+            <div class="account-copy">
+              <strong>{{ spotify.display_name or spotify.account_id or "Spotify-аккаунт" }}</strong>
+              <span>{{ spotify.account_id or "ID скрыт" }}</span>
+            </div>
+          </div>
+          <div class="scope-list">
+            {% for scope in spotify.scope %}
+              <span class="scope">{{ scope }}</span>
+            {% endfor %}
+          </div>
+          <div class="service-actions">
+            <a class="btn btn--ghost btn--sm" href="/auth/spotify">
+              <svg class="icon"><use href="#i-spotify"></use></svg>
+              Переподключить
+            </a>
+            <form method="post" action="/spotify/disconnect" data-confirm="Отключить Spotify? Описание в Telegram останется прежним.">
+              {% include "_csrf.html" %}
+              <button class="btn btn--quiet btn--sm" type="submit">Отключить</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="service-description">Авторизуйте Spotify, чтобы Telegify мог читать текущий трек через официальный Web API.</p>
+          {% if spotify.configured %}
+            <a class="btn btn--primary" href="/auth/spotify">
+              <svg class="icon"><use href="#i-spotify"></use></svg>
+              Подключить Spotify
+            </a>
+          {% else %}
+            <p class="inline-hint">Сначала сохраните Client ID и Client Secret ниже.</p>
+            <span class="btn btn--primary is-disabled" aria-disabled="true">Подключить Spotify</span>
+          {% endif %}
+        {% endif %}
+
+        {% if spotify.error is defined and spotify.error %}
+          <div class="alert alert--error alert--compact" role="alert">
+            <svg class="icon"><use href="#i-alert"></use></svg>
+            <span>{{ spotify.error }}</span>
+          </div>
+        {% endif %}
+
+        <details class="disclosure" {% if not spotify.configured %}open{% endif %}>
+          <summary>
+            <span>Приложение Spotify</span>
+            <span class="summary-hint">Client ID · Secret · Redirect URI</span>
+          </summary>
+          <form class="stack-form" method="post" action="/settings/spotify" data-loading-form>
+            {% include "_csrf.html" %}
+            <label class="field">
+              <span class="field-label">Client ID</span>
+              <input type="text" name="spotify_client_id" value="{{ settings.spotify_client_id }}" autocomplete="off" spellcheck="false" placeholder="32 символа из Spotify Dashboard">
+            </label>
+            <label class="field">
+              <span class="field-label">Client Secret</span>
+              <input type="password" name="spotify_client_secret" autocomplete="new-password" spellcheck="false" placeholder="{% if has_spotify_secret %}Сохранён — оставьте пустым{% else %}Client Secret{% endif %}">
+            </label>
+            <label class="field">
+              <span class="field-label">Redirect URI</span>
+              <span class="copy-row">
+                <input class="mono" type="text" value="{{ redirect_uri }}" readonly>
+                <button class="icon-button" type="button" data-copy="{{ redirect_uri }}" aria-label="Скопировать Redirect URI" title="Скопировать">
+                  <svg class="icon"><use href="#i-copy"></use></svg>
+                </button>
+              </span>
+              <span class="field-hint">Добавьте этот адрес в Spotify Dashboard → Edit settings → Redirect URIs. Он должен совпадать символ в символ.</span>
+            </label>
+            <button class="btn btn--ghost btn--sm" type="submit">Сохранить Spotify</button>
+          </form>
+        </details>
+      </article>
+
+      <article class="card service-card" id="telegram">
+        <div class="service-head">
+          <span class="service-icon service-icon--telegram"><svg class="icon"><use href="#i-telegram"></use></svg></span>
+          <div class="service-title">
+            <h3>Telegram</h3>
+            <span class="service-sub">получатель описания</span>
+          </div>
+          <span class="badge {% if telegram.connected %}badge--ok{% else %}badge--muted{% endif %}">
+            <span class="badge-dot"></span>
+            {% if telegram.connected %}подключён{% else %}не подключён{% endif %}
+          </span>
+        </div>
+
+        {% if telegram.connected %}
+          <div class="account-row">
+            <span class="account-avatar account-avatar--fallback">{{ (telegram.first_name or "T")[:1] }}</span>
+            <div class="account-copy">
+              <strong>{{ telegram.first_name or "Telegram-аккаунт" }}</strong>
+              <span>{% if telegram.username %}@{{ telegram.username }}{% else %}ID {{ telegram.user_id or "—" }}{% endif %}</span>
+            </div>
+          </div>
+          <dl class="mini-facts">
+            <div><dt>Телефон</dt><dd>{{ telegram.phone or "—" }}</dd></div>
+            <div><dt>api_id</dt><dd>{{ telegram.api_id or "—" }}</dd></div>
+            <div><dt>Подключён</dt><dd><time data-relative {% if telegram.connected_at %}datetime="{{ telegram.connected_at }}"{% endif %}>—</time></dd></div>
+          </dl>
+          <form class="stack-form" method="post" action="/telegram/logout" data-confirm="Отключить Telegram? Сессия будет удалена с сервера.">
+            {% include "_csrf.html" %}
+            <label class="checkline">
+              <input type="checkbox" name="clear_bio" value="1">
+              <span>Очистить описание профиля перед отключением</span>
+            </label>
+            <button class="btn btn--quiet btn--sm" type="submit">Отключить Telegram</button>
+          </form>
+        {% elif pending %}
+          <div class="auth-flow">
+            <div class="auth-flow-head">
+              <span class="step-chip">Шаг {{ 2 if pending.step == "password" else 1 }} из 2</span>
+              <strong>{% if pending.step == "password" %}Двухэтапная аутентификация{% else %}Код отправлен{% endif %}</strong>
+              <p class="muted">
+                {% if pending.step == "password" %}
+                  Введите пароль, который Telegram запрашивает при входе на новом устройстве.
+                {% else %}
+                  Код отправлен на {{ pending.phone }}. Он действует 10 минут.
+                {% endif %}
+              </p>
+            </div>
+            <form class="stack-form" method="post" action="/telegram/verify" data-loading-form>
+              {% include "_csrf.html" %}
+              {% if pending.step == "password" %}
+                <label class="field">
+                  <span class="field-label">Пароль 2FA</span>
+                  <span class="input-with-action">
+                    <input type="password" name="password" autocomplete="off" required autofocus placeholder="Пароль Telegram">
+                    <button class="icon-button reveal" type="button" data-toggle-password aria-label="Показать пароль"><svg class="icon"><use href="#i-eye"></use></svg></button>
+                  </span>
+                </label>
+              {% else %}
+                <label class="field">
+                  <span class="field-label">Код подтверждения</span>
+                  <input class="code-input" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="12345">
+                </label>
+              {% endif %}
+              <div class="form-actions">
+                <button class="btn btn--primary" type="submit">Подтвердить</button>
+              </div>
+            </form>
+            <form method="post" action="/telegram/cancel">
+              {% include "_csrf.html" %}
+              <button class="link-button" type="submit">Отменить вход</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="service-description">Войдите в аккаунт, в описание которого будет попадать трек. Нужен api_id/api_hash с my.telegram.org.</p>
+          <form class="stack-form" method="post" action="/telegram/send-code" data-loading-form>
+            {% include "_csrf.html" %}
+            <label class="field">
+              <span class="field-label">Номер телефона</span>
+              <input type="tel" name="phone" autocomplete="tel" placeholder="+7 999 123-45-67" {% if not telegram.configured %}disabled{% endif %} required>
+            </label>
+            <button class="btn btn--primary" type="submit" {% if not telegram.configured %}disabled{% endif %}>
+              <svg class="icon"><use href="#i-telegram"></use></svg>
+              Получить код
+            </button>
+            {% if not telegram.configured %}
+              <p class="inline-hint">Сначала сохраните api_id и api_hash ниже.</p>
+            {% endif %}
+          </form>
+        {% endif %}
+
+        <details class="disclosure" {% if not telegram.configured %}open{% endif %}>
+          <summary>
+            <span>Приложение Telegram</span>
+            <span class="summary-hint">api_id · api_hash</span>
+          </summary>
+          <form class="stack-form" method="post" action="/settings/telegram" data-loading-form>
+            {% include "_csrf.html" %}
+            <label class="field">
+              <span class="field-label">api_id</span>
+              <input type="text" name="telegram_api_id" value="{{ settings.telegram_api_id }}" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="12345678">
+            </label>
+            <label class="field">
+              <span class="field-label">api_hash</span>
+              <input type="password" name="telegram_api_hash" autocomplete="new-password" spellcheck="false" placeholder="{% if has_telegram_hash %}Сохранён — оставьте пустым{% else %}api_hash{% endif %}">
+            </label>
+            <button class="btn btn--ghost btn--sm" type="submit">Сохранить Telegram</button>
+          </form>
+          <p class="field-hint">Создайте приложение на <a href="https://my.telegram.org/apps" target="_blank" rel="noopener noreferrer">my.telegram.org/apps</a>. Используйте отдельный аккаунт, если не хотите менять описание основного.</p>
+        </details>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="style">
+    <div class="section-heading">
+      <div>
+        <p class="kicker">Кастомизация</p>
+        <h2>Оформление описания</h2>
+      </div>
+      <p class="section-lead">Соберите текст из плейсхолдеров. Telegram разрешает 70 символов, с Premium — 140.</p>
+    </div>
+
+    <div class="style-layout">
+      <form class="card form-card" method="post" action="/settings/bio" data-loading-form>
+        {% include "_csrf.html" %}
+        <div class="field">
+          <div class="label-row">
+            <label class="field-label" for="bio_template">Когда играет музыка</label>
+            <span class="char-hint">основной шаблон</span>
+          </div>
+          <textarea id="bio_template" name="bio_template" rows="2" maxlength="500" data-preview-input required>{{ form.bio_template }}</textarea>
+          <div class="placeholder-chips" aria-label="Вставить плейсхолдер">
+            {% for name, description in placeholders.items() %}
+              <button class="chip" type="button" data-insert-placeholder="{{ '{' ~ name ~ '}' }}" data-target="#bio_template" title="{{ description }}">{{ '{' ~ name ~ '}' }}</button>
+            {% endfor %}
+          </div>
+          <span class="field-hint">Плейсхолдеры заменяются на данные текущего трека. Фигурные скобки не экранируются.</span>
+        </div>
+
+        <div class="fields-grid">
+          <div class="field">
+            <label class="field-label" for="bio_paused_template">Когда музыка на паузе</label>
+            <textarea id="bio_paused_template" name="bio_paused_template" rows="2" maxlength="500" data-preview-input placeholder="Пусто — использовать основной шаблон">{{ form.bio_paused_template }}</textarea>
+            <span class="field-hint">Оставьте пустым, чтобы применять основной шаблон с символом ⏸.</span>
+          </div>
+          <div class="field">
+            <label class="field-label" for="bio_idle_template">Когда ничего не играет</label>
+            <textarea id="bio_idle_template" name="bio_idle_template" rows="2" maxlength="500" data-idle-input>{{ form.bio_idle_template }}</textarea>
+            <span class="field-hint">Обычный текст без плейсхолдеров. Показывается, если Spotify не вернул активный трек.</span>
+          </div>
+        </div>
+
+        <div class="fields-grid">
+          <div class="field">
+            <label class="field-label" for="bio_idle_mode">Поведение в простое</label>
+            <select id="bio_idle_mode" name="bio_idle_mode" data-idle-mode>
+              <option value="text" {% if form.bio_idle_mode == "text" %}selected{% endif %}>Показывать текст простоя</option>
+              <option value="keep" {% if form.bio_idle_mode == "keep" %}selected{% endif %}>Оставить последнее описание</option>
+              <option value="clear" {% if form.bio_idle_mode == "clear" %}selected{% endif %}>Очистить описание</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="bio_max_length">Лимит символов</label>
+            <select id="bio_max_length" name="bio_max_length" data-preview-input>
+              <option value="70" {% if form.bio_max_length == 70 %}selected{% endif %}>70 — обычный аккаунт</option>
+              <option value="140" {% if form.bio_max_length == 140 %}selected{% endif %}>140 — Telegram Premium</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label class="field-label" for="sync_interval">Интервал проверки Spotify</label>
+            <output class="range-value" id="interval-value" for="sync_interval">{{ form.sync_interval }} сек</output>
+          </div>
+          <input type="range" id="sync_interval" name="sync_interval" min="10" max="300" step="5" value="{{ form.sync_interval }}" data-range-output="#interval-value">
+          <span class="field-hint">От 10 до 300 секунд. Слишком частые запросы могут упереться в лимиты Spotify.</span>
+        </div>
+
+        <div class="switch-list">
+          <label class="switchline">
+            <span class="switch">
+              <input type="checkbox" name="bio_append_url" value="1" data-preview-input {% if form.bio_append_url %}checked{% endif %}>
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+            <span>
+              <strong>Добавлять ссылку на Spotify</strong>
+              <small>Ссылка встанет с новой строки и не будет обрезана — текст подстроится под лимит.</small>
+            </span>
+          </label>
+        </div>
+
+        <div class="form-footer">
+          <button class="btn btn--primary" type="submit">Сохранить оформление</button>
+          <span class="field-hint">Изменения применятся при следующей синхронизации.</span>
+        </div>
+      </form>
+
+      <aside class="card preview-card">
+        <div class="preview-card-head">
+          <div>
+            <p class="kicker">Предпросмотр</p>
+            <h3>Как это увидят в Telegram</h3>
+          </div>
+          <span class="badge badge--live"><span class="badge-dot"></span>live</span>
+        </div>
+
+        <div class="tg-profile">
+          <div class="tg-profile-cover">
+            <span class="tg-profile-avatar"><svg class="icon"><use href="#i-music"></use></svg></span>
+          </div>
+          <div class="tg-profile-info">
+            <strong>Ваш профиль</strong>
+            <span>@username</span>
+          </div>
+          <div class="tg-profile-about">
+            <span class="tg-about-label">О себе</span>
+            <p class="preview-bio" id="template-preview">{{ preview_text }}</p>
+            <div class="tg-charline tg-charline--preview">
+              <span id="preview-count">{{ preview_text | tg_len }}</span>
+              <span>/ <span id="preview-max">{{ form.bio_max_length }}</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="field-error" id="preview-error" {% if not preview_error %}hidden{% endif %}>{{ preview_error or "" }}</div>
+        <p class="preview-caption">Пример на треке <span>Midnight City — M83</span>. Финальный текст может быть короче из-за лимита Telegram.</p>
+      </aside>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Telegify v{{ version }} · self-hosted</span>
+    <span>Spotify Web API · Kurigram / Pyrogram fork</span>
+  </footer>
+</main>
+{% endblock %}

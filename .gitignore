@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.env
+data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+unknown_errors.txt
+.pw-browsers/
+artifacts/
+.tools/
+.gh-config/
+.DS_Store

@@ -1,0 +1,35 @@
+[Unit]
+Description=Telegify — Spotify now playing to Telegram bio
+Documentation=file:///opt/telegify/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=telegify
+Group=telegify
+WorkingDirectory=/opt/telegify
+EnvironmentFile=/opt/telegify/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/telegify/.venv/bin/python -m telegify
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+UMask=0077
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/telegify/data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07100b">
+  <title>{% block title %}Telegify{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% include "_icons.html" %}
+  {% if flash %}
+    <div class="toasts" data-toasts aria-live="polite">
+      {% for item in flash %}
+        <div class="toast toast--{{ item.level }}" role="status">
+          <span class="toast-icon">
+            {% if item.level == "error" %}
+              <svg class="icon"><use href="#i-alert"></use></svg>
+            {% elif item.level == "warning" %}
+              <svg class="icon"><use href="#i-alert"></use></svg>
+            {% else %}
+              <svg class="icon"><use href="#i-check"></use></svg>
+            {% endif %}
+          </span>
+          <span class="toast-text">{{ item.message }}</span>
+          <button class="toast-close" type="button" data-dismiss aria-label="Закрыть">×</button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% block body %}{% endblock %}
+</body>
+</html>

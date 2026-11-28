@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Вход — Telegify{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block body %}
+<main class="login-shell">
+  <div class="login-orb login-orb--one" aria-hidden="true"></div>
+  <div class="login-orb login-orb--two" aria-hidden="true"></div>
+
+  <section class="login-card">
+    <a class="brand brand--login" href="/">
+      <span class="brand-mark">
+        <svg class="icon"><use href="#i-music"></use></svg>
+      </span>
+      <span class="brand-copy">
+        <span class="brand-name">Telegify</span>
+        <span class="brand-tag">Spotify → Telegram</span>
+      </span>
+    </a>
+
+    <div class="login-heading">
+      <p class="kicker">Панель управления</p>
+      <h1>Вход в Telegify</h1>
+      <p class="muted">Введите пароль администратора, который задан в <code>.env</code> на сервере.</p>
+    </div>
+
+    {% if error %}
+      <div class="alert alert--error" role="alert">
+        <svg class="icon"><use href="#i-alert"></use></svg>
+        <span>{{ error }}</span>
+      </div>
+    {% endif %}
+
+    <form class="login-form" method="post" action="/login" data-loading-form>
+      {% include "_csrf.html" %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <label class="field">
+        <span class="field-label">Пароль администратора</span>
+        <span class="input-with-action">
+          <input type="password" name="password" autocomplete="current-password" required autofocus placeholder="••••••••••••">
+          <button class="icon-button reveal" type="button" data-toggle-password aria-label="Показать пароль">
+            <svg class="icon"><use href="#i-eye"></use></svg>
+          </button>
+        </span>
+      </label>
+      <button class="btn btn--primary btn--wide" type="submit">
+        Войти
+        <svg class="icon"><use href="#i-arrow"></use></svg>
+      </button>
+    </form>
+
+    <p class="login-foot">Self-hosted · v{{ version }}</p>
+  </section>
+</main>
+{% endblock %}

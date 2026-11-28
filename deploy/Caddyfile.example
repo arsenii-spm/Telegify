@@ -1,0 +1,19 @@
+# Замените домен и выполните:
+#   sudo cp deploy/Caddyfile.example /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# DNS A/AAAA-запись домена должна указывать на VPS.
+# Caddy автоматически выпустит TLS-сертификат.
+
+telegify.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
+
+    header {
+        -Server
+    }
+
+    log {
+        format console
+    }
+}
